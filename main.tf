@@ -68,22 +68,19 @@ resource "msgraph_update_resource" "sensor" {
   }
 }
 
-# Automatic Windows auditing: one setting for the tenant, read back on every plan, so a change in
-# the portal shows as drift.
-resource "msgraph_update_resource" "auto_auditing" {
+# Automatic Windows auditing and how new sensors activate: two settings for the tenant. Graph takes
+# only a POST for each, to the address it reads them from, so they are actions, run when the value
+# changes. The body leaves out its own type: Graph refuses one that names it.
+resource "msgraph_resource_action" "auto_auditing" {
   count = var.automatic_windows_auditing == null ? 0 : 1
 
-  url         = "security/identities/settings/autoAuditingConfiguration"
-  api_version = var.api_version
+  resource_url = "security/identities/settings"
+  action       = "autoAuditingConfiguration"
+  method       = "POST"
+  when         = "apply"
+  api_version  = var.api_version
   body = {
-    "@odata.type" = "#microsoft.graph.security.autoAuditingConfiguration"
-    isAutomatic   = var.automatic_windows_auditing
-  }
-  update_method           = "PATCH"
-  ignore_missing_property = true
-
-  response_export_values = {
-    is_automatic = "isAutomatic"
+    isAutomatic = var.automatic_windows_auditing
   }
 
   retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
@@ -91,24 +88,18 @@ resource "msgraph_update_resource" "auto_auditing" {
   timeouts {
     create = var.timeouts.create
     delete = var.timeouts.delete
-    read   = var.timeouts.read
-    update = var.timeouts.update
   }
 }
 
-# How new sensors activate. Graph reads this at sensorCandidateActivationConfiguration but sets it
-# with a POST to sensorCandidateActivationConfigurations, so it is an action, run when the mode
-# changes. The check in checks.tf warns when the tenant no longer matches.
 resource "msgraph_resource_action" "candidate_activation" {
   count = var.sensor_candidate_activation == null ? 0 : 1
 
   resource_url = "security/identities"
-  action       = "sensorCandidateActivationConfigurations"
+  action       = "sensorCandidateActivationConfiguration"
   method       = "POST"
   when         = "apply"
   api_version  = var.api_version
   body = {
-    "@odata.type"  = "#microsoft.graph.security.sensorCandidateActivationConfiguration"
     activationMode = var.sensor_candidate_activation
   }
 
@@ -118,6 +109,46 @@ resource "msgraph_resource_action" "candidate_activation" {
     create = var.timeouts.create
     delete = var.timeouts.delete
   }
+}
+
+# Terraform does not read an action back, so each setting is read here, after it is set, and the
+# checks in checks.tf warn when the tenant no longer matches. Read only when the module manages it.
+data "msgraph_resource" "auto_auditing" {
+  count = var.automatic_windows_auditing == null ? 0 : 1
+
+  url         = "security/identities/settings/autoAuditingConfiguration"
+  api_version = var.api_version
+
+  response_export_values = {
+    is_automatic = "isAutomatic"
+  }
+
+  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+
+  timeouts {
+    read = var.timeouts.read
+  }
+
+  depends_on = [msgraph_resource_action.auto_auditing]
+}
+
+data "msgraph_resource" "candidate_activation" {
+  count = var.sensor_candidate_activation == null ? 0 : 1
+
+  url         = "security/identities/sensorCandidateActivationConfiguration"
+  api_version = var.api_version
+
+  response_export_values = {
+    activation_mode = "activationMode"
+  }
+
+  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+
+  timeouts {
+    read = var.timeouts.read
+  }
+
+  depends_on = [msgraph_resource_action.candidate_activation]
 }
 
 # Activate each sensor candidate named, once.

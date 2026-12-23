@@ -1,6 +1,11 @@
 output "automatic_windows_auditing" {
-  description = "Whether automatic Windows auditing is on, as Graph returned it after the apply. Null when the module does not manage it."
-  value       = try(msgraph_update_resource.auto_auditing[0].output.is_automatic, null)
+  description = "Whether automatic Windows auditing is on, as read from the tenant. Null when the module does not manage it."
+  value       = try(data.msgraph_resource.auto_auditing[0].output.is_automatic, null)
+}
+
+output "sensor_candidate_activation" {
+  description = "How sensor candidates activate, automated or manual, as read from the tenant. Null when the module does not manage it."
+  value       = try(data.msgraph_resource.candidate_activation[0].output.activation_mode, null)
 }
 
 output "sensor_candidates_activated" {

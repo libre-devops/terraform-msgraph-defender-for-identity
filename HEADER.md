@@ -53,8 +53,8 @@ module "defender_for_identity" {
 
 | Input | Portal (Settings, Identities) | Graph |
 | ----- | ----------------------------- | ----- |
-| `automatic_windows_auditing` | Advanced features: automatic Windows auditing configuration | `PATCH security/identities/settings/autoAuditingConfiguration` |
-| `sensor_candidate_activation` | Activation: automatic or manual | `POST security/identities/sensorCandidateActivationConfigurations` |
+| `automatic_windows_auditing` | Advanced features: automatic Windows auditing configuration | `POST security/identities/settings/autoAuditingConfiguration` |
+| `sensor_candidate_activation` | Activation: automatic or manual | `POST security/identities/sensorCandidateActivationConfiguration` |
 | `sensor_candidates_to_activate` | Activation: activate a server | `POST security/identities/sensorCandidates/activate` |
 | `sensors` | Sensors: a sensor's settings | `PATCH security/identities/sensors/{id}` |
 
@@ -77,27 +77,38 @@ leave out: naming a sensor with only a `description` changes only the descriptio
 - a sensors entry that sets nothing, and a domain controller name that is not fully qualified
 - an activation mode that is not `automated` or `manual`, and a candidate named twice
 
-It warns, without failing, when the activation mode in the tenant no longer matches
-`sensor_candidate_activation` (see below).
+It warns, without failing, when automatic auditing or the activation mode in the tenant no longer
+matches what is configured (see below).
 
 ## Before you use it
 
 - **Destroy leaves the settings.** These are tenant and sensor settings, not objects the module
   owns, so destroying the stack, or removing a sensor from `sensors`, leaves them as last written.
   A sensor candidate once activated stays a sensor.
-- **The activation mode is set with an action.** Graph reads it at
-  `sensorCandidateActivationConfiguration` and sets it with a POST to a different path, so
-  Terraform cannot read it back as drift. A check reads it on every plan and warns when someone
-  has changed it in the portal; apply with
-  `-replace=module.<name>.msgraph_resource_action.candidate_activation[0]` to set it again.
-- **Not yet applied to a real tenant.** The plan-time tests prove what the module sends; they
-  cannot prove what Graph accepts. Run the minimal example against a test tenant with Defender for
-  Identity first, and open an issue with anything Graph refuses.
-- **Permissions:** Microsoft Graph's `SecurityIdentitiesAutoConfig.ReadWrite.All` for automatic
-  auditing, and `SecurityIdentitiesSensors.ReadWrite.All` for sensors and activation. A tenant
-  without Defender for Identity answers 403 or 404 to all of it.
-- **Changes in the portal are overwritten.** The next plan shows a change made by hand to
-  automatic auditing or a sensor the module configures, and the apply undoes it.
+- **A change made in the portal to automatic auditing or the activation mode is reported, not
+  undone.** Graph sets both with an action, which Terraform does not read back. The module reads them
+  on every plan and warns when they no longer match. To set one again, apply with
+  `-replace=module.<name>.msgraph_resource_action.auto_auditing[0]` or
+  `-replace=module.<name>.msgraph_resource_action.candidate_activation[0]`. A change made to a sensor
+  shows in the next plan, and the apply undoes it.
+- **Permissions:** Microsoft Graph's `SecurityIdentitiesAutoConfig.Read.All` and
+  `SecurityIdentitiesAutoConfig.ReadWrite.All` for automatic auditing, and
+  `SecurityIdentitiesSensors.ReadWrite.All` for sensors and activation. The first pair is needed
+  together: with only the write permission, reading the setting answers 403. A tenant without Defender
+  for Identity answers 403 or 404 to all of it.
+- **Sensor settings and activating a server are not yet proven on a real tenant.** Both need a domain
+  controller with a sensor. The two tenant settings are: set, changed, changed outside Terraform and
+  set again, with a clean plan after each.
+
+## Faults in the Graph API
+
+Found on a live tenant in December 2026. The module works round all three.
+
+| What Graph does | What you see | What the module does |
+| --------------- | ------------ | -------------------- |
+| Takes only `POST` for both tenant settings | `PATCH` and `PUT` answer 405 | Sends a `POST` |
+| Refuses a body that names its own `@odata.type` | 400, `An item with the same key has already been added` | Sends only the setting |
+| Has no `sensorCandidateActivationConfigurations`, the address its reference gives for setting the mode | 400, `Resource not found for the segment` | Posts to `sensorCandidateActivationConfiguration`, where the mode is read |
 
 ## Examples
 

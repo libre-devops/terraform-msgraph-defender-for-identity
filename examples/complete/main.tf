@@ -1,11 +1,11 @@
 module "defender_for_identity" {
   source = "../.."
 
-  automatic_windows_auditing = true
+  automatic_windows_auditing = var.automatic_windows_auditing
 
-  # Manual is the cautious mode: a server becomes a sensor only when someone activates it, here
-  # through sensor_candidates_to_activate or in the portal.
-  sensor_candidate_activation   = "manual"
+  # Manual, the example's default, is the cautious mode: a server becomes a sensor only when someone
+  # activates it, here through sensor_candidates_to_activate or in the portal.
+  sensor_candidate_activation   = var.sensor_candidate_activation
   sensor_candidates_to_activate = var.sensor_candidates_to_activate
 
   # Sensor names belong to each tenant, so they come in as a variable. For example:

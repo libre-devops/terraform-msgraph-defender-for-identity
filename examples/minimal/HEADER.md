@@ -17,6 +17,7 @@
 The smallest valid call: automatic Windows auditing turned on, the setting Microsoft recommends, so
 Defender for Identity's sensors configure the audit policies they need on the domain controllers.
 It names no sensors, so it applies to any tenant with Defender for Identity. Destroying it leaves
-the setting as applied. Needs Microsoft Graph's `SecurityIdentitiesAutoConfig.ReadWrite.All`.
+the setting as applied. Needs Microsoft Graph's `SecurityIdentitiesAutoConfig.Read.All` and
+`SecurityIdentitiesAutoConfig.ReadWrite.All`.
 
 [![Terraform Registry](https://img.shields.io/badge/registry-libre--devops-7B42BC?logo=terraform&logoColor=white)](https://registry.terraform.io/namespaces/libre-devops)

@@ -17,8 +17,19 @@
 Every setting: automatic Windows auditing, sensor candidates activated by hand, and the sensors and
 candidates given as variables, since their names belong to each tenant. With the variables left
 empty it changes the two tenant settings and nothing else. Destroying it leaves the settings as
-applied: run it in a test tenant. Needs Microsoft Graph's
+applied: run it in a test tenant. Needs Microsoft Graph's `SecurityIdentitiesAutoConfig.Read.All`,
 `SecurityIdentitiesAutoConfig.ReadWrite.All` and `SecurityIdentitiesSensors.ReadWrite.All`.
+
+To see how it behaves:
+
+1. Apply it, and plan again: no changes.
+2. Apply with `-var=automatic_windows_auditing=false -var=sensor_candidate_activation=automated`: both
+   settings change.
+3. Set the activation mode back to manual in the portal, and plan with the same two variables: the
+   plan warns that it was changed outside Terraform.
+4. Apply with `-replace=module.defender_for_identity.msgraph_resource_action.candidate_activation[0]`
+   and the same variables: the mode is automated again.
+5. Apply with no variables to go back to the cautious defaults.
 
 [![Terraform Registry](https://img.shields.io/badge/registry-libre--devops-7B42BC?logo=terraform&logoColor=white)](https://registry.terraform.io/namespaces/libre-devops)
 
@@ -29,11 +40,11 @@ applied: run it in a test tenant. Needs Microsoft Graph's
 module "defender_for_identity" {
   source = "../.."
 
-  automatic_windows_auditing = true
+  automatic_windows_auditing = var.automatic_windows_auditing
 
-  # Manual is the cautious mode: a server becomes a sensor only when someone activates it, here
-  # through sensor_candidates_to_activate or in the portal.
-  sensor_candidate_activation   = "manual"
+  # Manual, the example's default, is the cautious mode: a server becomes a sensor only when someone
+  # activates it, here through sensor_candidates_to_activate or in the portal.
+  sensor_candidate_activation   = var.sensor_candidate_activation
   sensor_candidates_to_activate = var.sensor_candidates_to_activate
 
   # Sensor names belong to each tenant, so they come in as a variable. For example:
@@ -81,6 +92,8 @@ No resources.
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_automatic_windows_auditing"></a> [automatic\_windows\_auditing](#input\_automatic\_windows\_auditing) | Whether Defender for Identity sets the Windows audit policies its sensors need. | `bool` | `true` | no |
+| <a name="input_sensor_candidate_activation"></a> [sensor\_candidate\_activation](#input\_sensor\_candidate\_activation) | How servers that can run a sensor become sensors: automated or manual. | `string` | `"manual"` | no |
 | <a name="input_sensor_candidates_to_activate"></a> [sensor\_candidates\_to\_activate](#input\_sensor\_candidates\_to\_activate) | Server ids of sensor candidates to activate. Empty activates none, so the example applies anywhere. | `list(string)` | `[]` | no |
 | <a name="input_sensors"></a> [sensors](#input\_sensors) | Settings for existing sensors, keyed by display name. Empty configures none, so the example applies anywhere. | <pre>map(object({<br/>    description                 = optional(string)<br/>    domain_controller_dns_names = optional(list(string))<br/>    delayed_updates             = optional(bool)<br/>  }))</pre> | `{}` | no |
 
@@ -89,6 +102,7 @@ No resources.
 | Name | Description |
 | ---- | ----------- |
 | <a name="output_automatic_windows_auditing"></a> [automatic\_windows\_auditing](#output\_automatic\_windows\_auditing) | Whether automatic Windows auditing is on, as Graph returned it. |
+| <a name="output_sensor_candidate_activation"></a> [sensor\_candidate\_activation](#output\_sensor\_candidate\_activation) | How sensor candidates activate, as Graph returned it. |
 | <a name="output_sensor_candidates_activated"></a> [sensor\_candidates\_activated](#output\_sensor\_candidates\_activated) | The sensor candidates the module activated. |
 | <a name="output_sensors"></a> [sensors](#output\_sensors) | Each sensor configured, with its type, version, health and the settings sent. |
 <!-- END_TF_DOCS -->

@@ -13,7 +13,8 @@ variable "automatic_windows_auditing" {
   description = <<DESC
 Whether Defender for Identity configures the Windows audit policies its sensors need on its own,
 so the domain controllers log the events it detects with. True turns it on, false off, and null
-leaves the tenant's setting as it is.
+leaves the tenant's setting as it is. Graph sets this with an action, not an update, so a change made
+in the portal is not undone by the next apply: a check warns instead.
 DESC
   type        = bool
   default     = null

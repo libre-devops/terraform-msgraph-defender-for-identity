@@ -53,8 +53,8 @@ module "defender_for_identity" {
 
 | Input | Portal (Settings, Identities) | Graph |
 | ----- | ----------------------------- | ----- |
-| `automatic_windows_auditing` | Advanced features: automatic Windows auditing configuration | `PATCH security/identities/settings/autoAuditingConfiguration` |
-| `sensor_candidate_activation` | Activation: automatic or manual | `POST security/identities/sensorCandidateActivationConfigurations` |
+| `automatic_windows_auditing` | Advanced features: automatic Windows auditing configuration | `POST security/identities/settings/autoAuditingConfiguration` |
+| `sensor_candidate_activation` | Activation: automatic or manual | `POST security/identities/sensorCandidateActivationConfiguration` |
 | `sensor_candidates_to_activate` | Activation: activate a server | `POST security/identities/sensorCandidates/activate` |
 | `sensors` | Sensors: a sensor's settings | `PATCH security/identities/sensors/{id}` |
 
@@ -77,27 +77,38 @@ leave out: naming a sensor with only a `description` changes only the descriptio
 - a sensors entry that sets nothing, and a domain controller name that is not fully qualified
 - an activation mode that is not `automated` or `manual`, and a candidate named twice
 
-It warns, without failing, when the activation mode in the tenant no longer matches
-`sensor_candidate_activation` (see below).
+It warns, without failing, when automatic auditing or the activation mode in the tenant no longer
+matches what is configured (see below).
 
 ## Before you use it
 
 - **Destroy leaves the settings.** These are tenant and sensor settings, not objects the module
   owns, so destroying the stack, or removing a sensor from `sensors`, leaves them as last written.
   A sensor candidate once activated stays a sensor.
-- **The activation mode is set with an action.** Graph reads it at
-  `sensorCandidateActivationConfiguration` and sets it with a POST to a different path, so
-  Terraform cannot read it back as drift. A check reads it on every plan and warns when someone
-  has changed it in the portal; apply with
-  `-replace=module.<name>.msgraph_resource_action.candidate_activation[0]` to set it again.
-- **Not yet applied to a real tenant.** The plan-time tests prove what the module sends; they
-  cannot prove what Graph accepts. Run the minimal example against a test tenant with Defender for
-  Identity first, and open an issue with anything Graph refuses.
-- **Permissions:** Microsoft Graph's `SecurityIdentitiesAutoConfig.ReadWrite.All` for automatic
-  auditing, and `SecurityIdentitiesSensors.ReadWrite.All` for sensors and activation. A tenant
-  without Defender for Identity answers 403 or 404 to all of it.
-- **Changes in the portal are overwritten.** The next plan shows a change made by hand to
-  automatic auditing or a sensor the module configures, and the apply undoes it.
+- **A change made in the portal to automatic auditing or the activation mode is reported, not
+  undone.** Graph sets both with an action, which Terraform does not read back. The module reads them
+  on every plan and warns when they no longer match. To set one again, apply with
+  `-replace=module.<name>.msgraph_resource_action.auto_auditing[0]` or
+  `-replace=module.<name>.msgraph_resource_action.candidate_activation[0]`. A change made to a sensor
+  shows in the next plan, and the apply undoes it.
+- **Permissions:** Microsoft Graph's `SecurityIdentitiesAutoConfig.Read.All` and
+  `SecurityIdentitiesAutoConfig.ReadWrite.All` for automatic auditing, and
+  `SecurityIdentitiesSensors.ReadWrite.All` for sensors and activation. The first pair is needed
+  together: with only the write permission, reading the setting answers 403. A tenant without Defender
+  for Identity answers 403 or 404 to all of it.
+- **Sensor settings and activating a server are not yet proven on a real tenant.** Both need a domain
+  controller with a sensor. The two tenant settings are: set, changed, changed outside Terraform and
+  set again, with a clean plan after each.
+
+## Faults in the Graph API
+
+Found on a live tenant in December 2026. The module works round all three.
+
+| What Graph does | What you see | What the module does |
+| --------------- | ------------ | -------------------- |
+| Takes only `POST` for both tenant settings | `PATCH` and `PUT` answer 405 | Sends a `POST` |
+| Refuses a body that names its own `@odata.type` | 400, `An item with the same key has already been added` | Sends only the setting |
+| Has no `sensorCandidateActivationConfigurations`, the address its reference gives for setting the mode | 400, `Resource not found for the segment` | Posts to `sensorCandidateActivationConfiguration`, where the mode is read |
 
 ## Examples
 
@@ -162,9 +173,11 @@ No modules.
 | Name | Type |
 | ---- | ---- |
 | [msgraph_resource_action.activate_candidate](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/resources/resource_action) | resource |
+| [msgraph_resource_action.auto_auditing](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/resources/resource_action) | resource |
 | [msgraph_resource_action.candidate_activation](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/resources/resource_action) | resource |
-| [msgraph_update_resource.auto_auditing](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/resources/update_resource) | resource |
 | [msgraph_update_resource.sensor](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/resources/update_resource) | resource |
+| [msgraph_resource.auto_auditing](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/data-sources/resource) | data source |
+| [msgraph_resource.candidate_activation](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/data-sources/resource) | data source |
 | [msgraph_resource.sensor](https://registry.terraform.io/providers/Microsoft/msgraph/latest/docs/data-sources/resource) | data source |
 
 ## Inputs
@@ -172,7 +185,7 @@ No modules.
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_api_version"></a> [api\_version](#input\_api\_version) | Microsoft Graph API version for every call. The Defender for Identity settings this module manages are in v1.0. | `string` | `"v1.0"` | no |
-| <a name="input_automatic_windows_auditing"></a> [automatic\_windows\_auditing](#input\_automatic\_windows\_auditing) | Whether Defender for Identity configures the Windows audit policies its sensors need on its own,<br/>so the domain controllers log the events it detects with. True turns it on, false off, and null<br/>leaves the tenant's setting as it is. | `bool` | `null` | no |
+| <a name="input_automatic_windows_auditing"></a> [automatic\_windows\_auditing](#input\_automatic\_windows\_auditing) | Whether Defender for Identity configures the Windows audit policies its sensors need on its own,<br/>so the domain controllers log the events it detects with. True turns it on, false off, and null<br/>leaves the tenant's setting as it is. Graph sets this with an action, not an update, so a change made<br/>in the portal is not undone by the next apply: a check warns instead. | `bool` | `null` | no |
 | <a name="input_retry_error_message_regex"></a> [retry\_error\_message\_regex](#input\_retry\_error\_message\_regex) | Regular expressions matched against Graph error messages to retry on, beyond the transient errors<br/>(408, 429 and 5xx) the provider always retries. Null retries only those. | `list(string)` | `null` | no |
 | <a name="input_sensor_candidate_activation"></a> [sensor\_candidate\_activation](#input\_sensor\_candidate\_activation) | How servers that can run a sensor (a domain controller with the Defender for Endpoint agent, for<br/>example) become sensors: automated activates them as they appear, manual waits for someone to<br/>activate each, here through sensor\_candidates\_to\_activate or in the portal. Null leaves the<br/>tenant's setting as it is. Graph sets this with an action, not an update, so a change made in the<br/>portal is not undone by the next apply: a check warns instead. | `string` | `null` | no |
 | <a name="input_sensor_candidates_to_activate"></a> [sensor\_candidates\_to\_activate](#input\_sensor\_candidates\_to\_activate) | Server ids of sensor candidates to activate, as the portal and Graph's sensorCandidates list them.<br/>Each is activated once, when it is added here; removing an id does not deactivate the sensor. | `list(string)` | `[]` | no |
@@ -183,7 +196,8 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_automatic_windows_auditing"></a> [automatic\_windows\_auditing](#output\_automatic\_windows\_auditing) | Whether automatic Windows auditing is on, as Graph returned it after the apply. Null when the module does not manage it. |
+| <a name="output_automatic_windows_auditing"></a> [automatic\_windows\_auditing](#output\_automatic\_windows\_auditing) | Whether automatic Windows auditing is on, as read from the tenant. Null when the module does not manage it. |
+| <a name="output_sensor_candidate_activation"></a> [sensor\_candidate\_activation](#output\_sensor\_candidate\_activation) | How sensor candidates activate, automated or manual, as read from the tenant. Null when the module does not manage it. |
 | <a name="output_sensor_candidates_activated"></a> [sensor\_candidates\_activated](#output\_sensor\_candidates\_activated) | The server ids of the sensor candidates this module activated. |
 | <a name="output_sensors"></a> [sensors](#output\_sensors) | Each sensor configured, by display name: its id, type, version, health and deployment status, and the settings sent. |
 <!-- END_TF_DOCS -->

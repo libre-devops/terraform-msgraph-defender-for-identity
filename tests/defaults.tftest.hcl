@@ -23,61 +23,128 @@ override_data {
   }
 }
 
+# Both tenant settings as Graph returns them. They are read after they are set, so the runs that set
+# one apply, with the mocked provider, and give the value read back where it is not this one.
+override_data {
+  target = data.msgraph_resource.auto_auditing
+  values = { output = { is_automatic = true } }
+}
+
+override_data {
+  target = data.msgraph_resource.candidate_activation
+  values = { output = { activation_mode = "manual" } }
+}
+
 run "nothing_by_default" {
   command = plan
 
   assert {
-    condition     = length(msgraph_update_resource.sensor) + length(msgraph_update_resource.auto_auditing) + length(msgraph_resource_action.candidate_activation) + length(msgraph_resource_action.activate_candidate) == 0
-    error_message = "With nothing set, nothing should be written."
+    condition     = length(msgraph_update_resource.sensor) + length(msgraph_resource_action.auto_auditing) + length(msgraph_resource_action.candidate_activation) + length(msgraph_resource_action.activate_candidate) + length(data.msgraph_resource.auto_auditing) + length(data.msgraph_resource.candidate_activation) == 0
+    error_message = "With nothing set, nothing should be read or written."
   }
 }
 
 run "automatic_auditing_on" {
-  command = plan
+  command = apply
 
   variables {
     automatic_windows_auditing = true
   }
 
   assert {
-    condition     = msgraph_update_resource.auto_auditing[0].url == "security/identities/settings/autoAuditingConfiguration" && msgraph_update_resource.auto_auditing[0].body.isAutomatic == true
-    error_message = "Automatic auditing should be turned on through the tenant's setting."
+    condition     = msgraph_resource_action.auto_auditing[0].resource_url == "security/identities/settings" && msgraph_resource_action.auto_auditing[0].action == "autoAuditingConfiguration" && msgraph_resource_action.auto_auditing[0].method == "POST"
+    error_message = "Automatic auditing should be set with a POST to the address it is read from."
+  }
+
+  assert {
+    condition     = msgraph_resource_action.auto_auditing[0].body == { isAutomatic = true }
+    error_message = "Only the setting should be sent: Graph refuses a body that names its own type."
+  }
+
+  assert {
+    condition     = length(data.msgraph_resource.candidate_activation) == 0
+    error_message = "The activation mode should not be read when the module does not manage it: that needs another permission."
   }
 }
 
 run "automatic_auditing_off" {
-  command = plan
+  command = apply
+
+  override_data {
+    target = data.msgraph_resource.auto_auditing
+    values = { output = { is_automatic = false } }
+  }
 
   variables {
     automatic_windows_auditing = false
   }
 
   assert {
-    condition     = msgraph_update_resource.auto_auditing[0].body.isAutomatic == false
+    condition     = msgraph_resource_action.auto_auditing[0].body.isAutomatic == false
     error_message = "false should turn automatic auditing off, not leave it alone."
   }
 }
 
+run "a_change_in_the_portal_warns" {
+  command = apply
+
+  variables {
+    automatic_windows_auditing  = true
+    sensor_candidate_activation = "manual"
+  }
+
+  override_data {
+    target = data.msgraph_resource.auto_auditing
+    values = { output = { is_automatic = false } }
+  }
+
+  override_data {
+    target = data.msgraph_resource.candidate_activation
+    values = { output = { activation_mode = "automated" } }
+  }
+
+  expect_failures = [check.automatic_windows_auditing_matches, check.sensor_candidate_activation_matches]
+}
+
+run "the_settings_as_read_are_reported" {
+  command = apply
+
+  variables {
+    automatic_windows_auditing  = true
+    sensor_candidate_activation = "manual"
+  }
+
+  assert {
+    condition     = output.automatic_windows_auditing == true && output.sensor_candidate_activation == "manual"
+    error_message = "The outputs should report both settings as the tenant holds them."
+  }
+}
+
 run "candidates_activate_automatically" {
-  command = plan
+  command = apply
+
+  override_data {
+    target = data.msgraph_resource.candidate_activation
+    values = { output = { activation_mode = "automated" } }
+  }
 
   variables {
     sensor_candidate_activation = "automated"
   }
 
   assert {
-    condition     = msgraph_resource_action.candidate_activation[0].resource_url == "security/identities" && msgraph_resource_action.candidate_activation[0].action == "sensorCandidateActivationConfigurations" && msgraph_resource_action.candidate_activation[0].method == "POST"
-    error_message = "The mode should be set with a POST to sensorCandidateActivationConfigurations."
+    condition     = msgraph_resource_action.candidate_activation[0].resource_url == "security/identities" && msgraph_resource_action.candidate_activation[0].action == "sensorCandidateActivationConfiguration" && msgraph_resource_action.candidate_activation[0].method == "POST"
+    error_message = "The mode should be set with a POST to the address it is read from."
   }
 
   assert {
-    condition     = msgraph_resource_action.candidate_activation[0].body.activationMode == "automated"
-    error_message = "The mode given should be sent."
+    condition     = msgraph_resource_action.candidate_activation[0].body == { activationMode = "automated" }
+    error_message = "Only the mode given should be sent: Graph refuses a body that names its own type."
   }
 }
 
 run "named_candidates_are_activated_once_each" {
-  command = plan
+  command = apply
 
   variables {
     sensor_candidate_activation   = "manual"
