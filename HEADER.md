@@ -116,6 +116,23 @@ Found on a live tenant in December 2026. The module works round all three.
 - [`examples/complete`](./examples/complete) - every setting, with the sensors and candidates given
   as variables, since their names belong to each tenant.
 
+## Terraform policy
+
+[`policies`](./policies) holds [Terraform policies](https://developer.hashicorp.com/terraform/policy) for
+the resources this module manages. In an HCP Terraform or Terraform Enterprise policy set they check
+every plan, whichever module or resource block a resource comes from.
+
+| Policy | Resource | What it asks for |
+|--------|----------|------------------|
+| `defender_for_identity_auto_auditing_on` | `msgraph_resource_action` | Set `isAutomatic` to true (`automatic_windows_auditing` in the Libre DevOps module), so that version 3 sensors turn on the Windows auditing that Defender for Identity detects attacks with. Ignore this if you set the audit policies yourself, as version 2 sensors need. |
+
+They warn and never stop a run, and the module works the same without them. To use them, copy the
+folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
+the ones that should stop a run. They need Terraform 1.17 or later. `just policy` checks them with
+[`tfpolicy`](https://developer.hashicorp.com/terraform/policy/install), and the
+[Terraform policy standards](https://libredevops.org/docs/documents/terraform-policy-standards) say how
+they are written.
+
 ## Developing
 
 Local work needs **PowerShell 7+** and **[`just`](https://github.com/casey/just)**, because the recipes
@@ -126,7 +143,8 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
 `just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
-`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs`. Releasing is also `just`:
+`just apply`, `just destroy`, `just e2e`, `just test`, `just policy` (the Terraform policies and
+their tests; needs tfpolicy), and `just docs`. Releasing is also `just`:
 `just increment-release [patch|minor|major]` bumps, tags, and publishes a GitHub release, and the
 Terraform Registry picks up the tag.
 
