@@ -19,7 +19,7 @@ data "msgraph_resource" "sensor" {
     deployment_status = "value[0].deploymentStatus"
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   timeouts {
     read = var.timeouts.read
@@ -58,7 +58,7 @@ resource "msgraph_update_resource" "sensor" {
     settings = "settings"
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   timeouts {
     create = var.timeouts.create
@@ -83,7 +83,7 @@ resource "msgraph_resource_action" "auto_auditing" {
     isAutomatic = var.automatic_windows_auditing
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   timeouts {
     create = var.timeouts.create
@@ -103,7 +103,7 @@ resource "msgraph_resource_action" "candidate_activation" {
     activationMode = var.sensor_candidate_activation
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   timeouts {
     create = var.timeouts.create
@@ -123,7 +123,7 @@ data "msgraph_resource" "auto_auditing" {
     is_automatic = "isAutomatic"
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   timeouts {
     read = var.timeouts.read
@@ -142,7 +142,7 @@ data "msgraph_resource" "candidate_activation" {
     activation_mode = "activationMode"
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   timeouts {
     read = var.timeouts.read
@@ -164,7 +164,7 @@ resource "msgraph_resource_action" "activate_candidate" {
     serverIds = [each.value]
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   timeouts {
     create = var.timeouts.create
